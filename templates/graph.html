@@ -1,0 +1,2000 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>blueprint · dependency graph</title>
+        <style>
+            :root {
+                --paper: #e8e7e3;
+                --paper2: #efeee9;
+                --ink: #161614;
+                --dim: #8d8b84;
+                --line: rgba(22, 22, 20, 0.16);
+                --line2: rgba(22, 22, 20, 0.09);
+                --accent: #ff4d2e;
+                --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+                --mono:
+                    ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas,
+                    monospace;
+            }
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+            }
+            html,
+            body {
+                height: 100%;
+                overflow: hidden;
+            }
+            body {
+                background: var(--paper);
+                color: var(--ink);
+                font-family: var(--sans);
+                -webkit-font-smoothing: antialiased;
+                user-select: none;
+            }
+            canvas {
+                position: fixed;
+                inset: 0;
+                background: transparent;
+                cursor: grab;
+            }
+            canvas.dragging {
+                cursor: grabbing;
+            }
+            canvas.pointer {
+                cursor: pointer;
+            }
+
+            #loading {
+                position: fixed;
+                inset: 0;
+                z-index: 60;
+                background: var(--paper);
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+                justify-content: center;
+                gap: 14px;
+            }
+            #loading .ld-mark {
+                font-weight: 300;
+                font-size: 30px;
+                letter-spacing: 0.01em;
+            }
+            #loading .ld-mark span {
+                color: var(--accent);
+            }
+            #loading .ld-bar {
+                width: 120px;
+                height: 1px;
+                background: var(--line);
+                overflow: hidden;
+                position: relative;
+            }
+            #loading .ld-bar::after {
+                content: "";
+                position: absolute;
+                inset: 0;
+                width: 40%;
+                background: var(--accent);
+                animation: ldslide 1.1s ease-in-out infinite;
+            }
+            @keyframes ldslide {
+                0% {
+                    transform: translateX(-100%);
+                }
+                100% {
+                    transform: translateX(350%);
+                }
+            }
+            #loading .ld-sub {
+                font-size: 9.5px;
+                letter-spacing: 0.22em;
+                text-transform: uppercase;
+                color: var(--dim);
+            }
+
+            #hud-tl {
+                position: fixed;
+                top: 30px;
+                left: 34px;
+                z-index: 5;
+                pointer-events: none;
+                max-width: 62vw;
+            }
+            #wordmark {
+                display: flex;
+                align-items: baseline;
+                gap: 1px;
+                font-weight: 300;
+                font-size: 38px;
+                letter-spacing: 0.005em;
+                line-height: 1;
+            }
+            #wordmark .dot {
+                color: var(--accent);
+            }
+            #wordmark svg {
+                margin-right: 12px;
+                transform: translateY(4px);
+            }
+            #tagline {
+                margin-top: 9px;
+                font-size: 9.5px;
+                letter-spacing: 0.24em;
+                text-transform: uppercase;
+                color: var(--dim);
+            }
+            #project-line {
+                margin-top: 4px;
+                font-family: var(--mono);
+                font-size: 9.5px;
+                color: var(--dim);
+                opacity: 0.85;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+
+            #hud-tr {
+                position: fixed;
+                top: 30px;
+                right: 34px;
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+                align-items: flex-end;
+                z-index: 6;
+            }
+            #search {
+                width: 220px;
+                padding: 6px 2px;
+                font-family: var(--mono);
+                font-size: 12px;
+                color: var(--ink);
+                background: transparent;
+                border: none;
+                border-bottom: 1px solid var(--line);
+                outline: none;
+                transition: border-color 0.2s;
+            }
+            #search::placeholder {
+                color: var(--dim);
+                text-transform: lowercase;
+            }
+            #search:focus {
+                border-bottom-color: var(--accent);
+            }
+            .btnrow {
+                display: flex;
+                align-items: center;
+                gap: 12px;
+            }
+            .zbtn {
+                width: 22px;
+                height: 22px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                background: transparent;
+                border: 1px solid var(--line);
+                color: var(--ink);
+                font-size: 13px;
+                line-height: 1;
+                cursor: pointer;
+                transition:
+                    border-color 0.15s,
+                    color 0.15s;
+            }
+            .zbtn:hover {
+                border-color: var(--ink);
+            }
+            .tlink {
+                background: none;
+                border: none;
+                border-bottom: 1px solid transparent;
+                padding: 3px 0;
+                font-family: var(--sans);
+                font-size: 10px;
+                letter-spacing: 0.18em;
+                text-transform: uppercase;
+                color: var(--ink);
+                cursor: pointer;
+                transition:
+                    border-color 0.15s,
+                    color 0.15s;
+            }
+            .tlink:hover {
+                border-bottom-color: var(--accent);
+                color: var(--accent);
+            }
+            #chips {
+                display: flex;
+                gap: 7px;
+                flex-wrap: wrap;
+                justify-content: flex-end;
+                max-width: 360px;
+            }
+            .chip {
+                display: inline-flex;
+                align-items: center;
+                gap: 7px;
+                padding: 4px 9px;
+                font-size: 11px;
+                color: var(--ink);
+                background: transparent;
+                border: 1px solid var(--line);
+                cursor: pointer;
+                transition:
+                    opacity 0.18s,
+                    border-color 0.18s;
+            }
+            .chip:hover {
+                border-color: var(--ink);
+            }
+            .chip.off {
+                opacity: 0.34;
+            }
+            .chip.off .nm {
+                text-decoration: line-through;
+            }
+            .chip .sq,
+            .p-row .sq {
+                width: 6px;
+                height: 6px;
+                background: var(--ink);
+                flex: none;
+            }
+            .chip b {
+                color: var(--dim);
+                font-weight: 400;
+            }
+
+            #spec {
+                position: fixed;
+                right: 34px;
+                bottom: 30px;
+                width: 232px;
+                z-index: 5;
+            }
+            .spec-head {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                padding-bottom: 8px;
+                font-size: 10px;
+                letter-spacing: 0.2em;
+                text-transform: uppercase;
+                color: var(--ink);
+            }
+            .spec-head .sq {
+                width: 6px;
+                height: 6px;
+                background: var(--accent);
+            }
+            #tb-cycle {
+                margin-left: auto;
+                font-size: 9px;
+                letter-spacing: 0.14em;
+                color: var(--accent);
+                border: 1px solid var(--accent);
+                padding: 2px 6px;
+                transform: rotate(-2deg);
+            }
+            .spec-row {
+                display: flex;
+                justify-content: space-between;
+                align-items: baseline;
+                padding: 8px 0;
+                border-top: 1px solid var(--line2);
+            }
+            .spec-row .k {
+                font-size: 9.5px;
+                letter-spacing: 0.16em;
+                text-transform: uppercase;
+                color: var(--dim);
+            }
+            .spec-row .v {
+                font-size: 11px;
+                color: var(--ink);
+                max-width: 150px;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            .spec-row .v.num {
+                font-weight: 300;
+                font-size: 17px;
+            }
+
+            #panel {
+                position: fixed;
+                top: 0;
+                right: 0;
+                height: 100%;
+                width: 340px;
+                z-index: 10;
+                background: var(--paper2);
+                border-left: 1px solid var(--line);
+                transform: translateX(103%);
+                transition: transform 0.34s cubic-bezier(0.22, 0.9, 0.3, 1);
+                padding: 26px 24px;
+                overflow-y: auto;
+            }
+            #panel.open {
+                transform: translateX(0);
+            }
+            #panel-close {
+                position: absolute;
+                top: 18px;
+                right: 18px;
+                width: 26px;
+                height: 26px;
+                background: none;
+                border: 1px solid var(--line);
+                color: var(--ink);
+                font-size: 11px;
+                cursor: pointer;
+                transition:
+                    color 0.15s,
+                    border-color 0.15s,
+                    transform 0.25s;
+            }
+            #panel-close:hover {
+                color: var(--accent);
+                border-color: var(--accent);
+                transform: rotate(90deg);
+            }
+            .p-tag {
+                display: inline-block;
+                margin-top: 14px;
+                padding: 3px 8px;
+                font-size: 9.5px;
+                letter-spacing: 0.2em;
+                text-transform: uppercase;
+                color: var(--ink);
+                border: 1px solid var(--line);
+            }
+            .p-name {
+                font-weight: 300;
+                font-size: 30px;
+                letter-spacing: 0.005em;
+                margin: 12px 0 4px;
+                word-break: break-all;
+            }
+            .p-path {
+                font-family: var(--mono);
+                font-size: 11px;
+                color: var(--dim);
+                line-height: 1.55;
+                word-break: break-all;
+            }
+            .p-metrics {
+                display: flex;
+                gap: 10px;
+                margin: 18px 0 4px;
+            }
+            .p-metrics > div {
+                flex: 1;
+                padding: 10px 12px;
+                border: 1px solid var(--line2);
+            }
+            .p-metrics b {
+                display: block;
+                font-weight: 300;
+                font-size: 24px;
+            }
+            .p-metrics span {
+                font-size: 9px;
+                letter-spacing: 0.16em;
+                text-transform: uppercase;
+                color: var(--dim);
+            }
+            .p-cycle {
+                margin-top: 16px;
+                padding: 10px 11px;
+                font-size: 10px;
+                letter-spacing: 0.06em;
+                line-height: 1.7;
+                color: var(--accent);
+                border: 1px solid var(--accent);
+                text-transform: uppercase;
+            }
+            .p-cycle span {
+                display: block;
+                margin-top: 4px;
+                text-transform: none;
+                letter-spacing: 0;
+                opacity: 0.85;
+            }
+            .p-sec {
+                font-weight: 300;
+                font-size: 15px;
+                margin: 22px 0 8px;
+            }
+            .p-row {
+                display: flex;
+                align-items: center;
+                gap: 9px;
+                padding: 7px 2px;
+                font-family: var(--mono);
+                font-size: 11px;
+                word-break: break-all;
+                cursor: pointer;
+                border-left: 2px solid transparent;
+                transition:
+                    background 0.15s,
+                    border-color 0.15s,
+                    color 0.15s,
+                    transform 0.15s;
+            }
+            .p-row:hover {
+                background: rgba(255, 77, 46, 0.06);
+                border-left-color: var(--accent);
+                color: var(--accent);
+                transform: translateX(2px);
+            }
+            .p-empty {
+                margin-top: 16px;
+                font-size: 11px;
+                color: var(--dim);
+                line-height: 1.7;
+            }
+
+            #tooltip {
+                position: fixed;
+                z-index: 20;
+                pointer-events: none;
+                max-width: 320px;
+                padding: 8px 11px;
+                font-size: 11px;
+                line-height: 1.5;
+                color: var(--ink);
+                background: var(--paper2);
+                border: 1px solid var(--line);
+                border-left: 2px solid var(--accent);
+                opacity: 0;
+                transition: opacity 0.12s;
+            }
+            #tooltip .tp {
+                font-weight: 500;
+            }
+            #tooltip .tm {
+                color: var(--dim);
+                margin-top: 2px;
+            }
+            #tooltip .tm b {
+                color: var(--dim);
+                font-weight: 400;
+                letter-spacing: 0.12em;
+                text-transform: uppercase;
+            }
+            #hint {
+                position: fixed;
+                left: 34px;
+                bottom: 30px;
+                z-index: 5;
+                font-size: 9.5px;
+                letter-spacing: 0.16em;
+                text-transform: uppercase;
+                color: var(--dim);
+                animation: hintfade 1.2s ease 9s forwards;
+            }
+            @keyframes hintfade {
+                to {
+                    opacity: 0;
+                }
+            }
+
+            @media (max-width: 760px) {
+                #spec,
+                #hint {
+                    display: none;
+                }
+                #panel {
+                    width: 100%;
+                }
+                #wordmark {
+                    font-size: 26px;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <canvas id="graph"></canvas>
+
+        <div id="loading">
+            <div class="ld-mark">blueprint<span>.</span></div>
+            <div class="ld-bar"></div>
+            <div class="ld-sub" id="ld-sub">reading graph…</div>
+        </div>
+
+        <div id="hud-tl">
+            <div id="wordmark">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <circle
+                        cx="8"
+                        cy="8"
+                        r="6.4"
+                        stroke="#161614"
+                        stroke-width="1.1"
+                    />
+                    <circle cx="8" cy="8" r="1.7" fill="#ff4d2e" />
+                </svg>
+                blueprint<span class="dot">.</span>
+            </div>
+            <div id="tagline">dependency graph — rendered on your machine</div>
+            <div id="project-line"></div>
+        </div>
+
+        <div id="hud-tr">
+            <input
+                id="search"
+                type="text"
+                placeholder="search  /"
+                autocomplete="off"
+                spellcheck="false"
+            />
+            <div class="btnrow">
+                <button class="zbtn" id="btn-zout" title="zoom out">−</button>
+                <button class="zbtn" id="btn-zin" title="zoom in">+</button>
+                <button class="tlink" id="btn-fit">fit</button>
+                <button class="tlink" id="btn-shuffle">layout</button>
+            </div>
+            <div id="chips"></div>
+        </div>
+
+        <aside id="panel">
+            <button id="panel-close" title="close">✕</button>
+            <div id="panel-body"></div>
+        </aside>
+
+        <div id="spec">
+            <div class="spec-head">
+                <span class="sq"></span><span>sheet 01</span
+                ><span id="tb-cycle" style="display: none"></span>
+            </div>
+            <div class="spec-row">
+                <span class="k">project</span
+                ><span class="v" id="tb-project">—</span>
+            </div>
+            <div class="spec-row">
+                <span class="k">files</span
+                ><span class="v num" id="tb-files">0</span>
+            </div>
+            <div class="spec-row">
+                <span class="k">links</span
+                ><span class="v num" id="tb-links">0</span>
+            </div>
+            <div class="spec-row">
+                <span class="k">external</span
+                ><span class="v num" id="tb-ext">0</span>
+            </div>
+            <div class="spec-row">
+                <span class="k">generated</span
+                ><span class="v" id="tb-date">—</span>
+            </div>
+        </div>
+
+        <div id="hint">drag pan · scroll zoom · click a node</div>
+        <div id="tooltip"></div>
+
+        <script>
+            "use strict";
+            // ---- tunables (edit these, then just regenerate — no rebuild needed) ----
+            const LAYOUT_THRESHOLD = 1500; // files < this use the organic force layout; >= use the module treemap
+            const EDGE_REST_CAP = 1200; // draw the full edge web at rest only when edges <= this (else hover/search only)
+            const VW = 10000;
+
+            const SKELETON = {
+                project: "",
+                root: "",
+                generatedAt: new Date().toISOString(),
+                nodes: [],
+                edges: [],
+                stats: {
+                    totalFiles: 0,
+                    internalImports: 0,
+                    externalImports: 0,
+                    languages: {},
+                    circular: [],
+                    isolated: [],
+                },
+            };
+            const INK = "#161614",
+                ACCENT = "#ff4d2e",
+                EDGE = "rgba(22,22,20,0.20)",
+                ARROW = "rgba(22,22,20,0.42)",
+                LABEL_DIM = "rgba(22,22,20,0.50)",
+                HALO = "#e8e7e3";
+            const SANS = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+            const MONO =
+                'ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace';
+            const REPULSION = 2400,
+                SPRING = 0.016,
+                REST = 120,
+                CENTER = 0.0025,
+                DAMP = 0.86;
+            const esc = (s) =>
+                String(s).replace(
+                    /[&<>"']/g,
+                    (c) =>
+                        ({
+                            "&": "&amp;",
+                            "<": "&lt;",
+                            ">": "&gt;",
+                            '"': "&quot;",
+                            "'": "&#39;",
+                        })[c],
+                );
+            function easeOutBack(t) {
+                const c = 1.70158;
+                return (
+                    1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2)
+                );
+            }
+            function qbez(p0, p1, p2, t) {
+                const u = 1 - t;
+                return {
+                    x: u * u * p0.x + 2 * u * t * p1.x + t * t * p2.x,
+                    y: u * u * p0.y + 2 * u * t * p1.y + t * t * p2.y,
+                    tx: 2 * u * (p1.x - p0.x) + 2 * t * (p2.x - p1.x),
+                    ty: 2 * u * (p1.y - p0.y) + 2 * t * (p2.y - p1.y),
+                };
+            }
+            function getRawData() {
+                const el = document.getElementById("bp-data");
+                if (!el) return null;
+                try {
+                    return JSON.parse(el.textContent);
+                } catch (e) {
+                    return null;
+                }
+            }
+
+            // ---- Barnes-Hut quadtree (force layout, small graphs only) ----
+            function QTNode(x0, y0, x1, y1) {
+                this.x0 = x0;
+                this.y0 = y0;
+                this.x1 = x1;
+                this.y1 = y1;
+                this.body = null;
+                this.mass = 0;
+                this.cx = 0;
+                this.cy = 0;
+                this.ch = null;
+            }
+            function placeChild(q, n, depth) {
+                if (depth > 40) return;
+                const mx = (q.x0 + q.x1) / 2,
+                    my = (q.y0 + q.y1) / 2;
+                const i = (n.x < mx ? 0 : 1) + (n.y < my ? 0 : 2);
+                if (!q.ch[i]) {
+                    const x0 = i & 1 ? mx : q.x0,
+                        x1 = i & 1 ? q.x1 : mx,
+                        y0 = i & 2 ? my : q.y0,
+                        y1 = i & 2 ? q.y1 : my;
+                    q.ch[i] = new QTNode(x0, y0, x1, y1);
+                }
+                qtInsert(q.ch[i], n, depth);
+            }
+            function qtInsert(q, n, depth) {
+                const m = q.mass;
+                q.cx = (q.cx * m + n.x) / (m + 1);
+                q.cy = (q.cy * m + n.y) / (m + 1);
+                q.mass = m + 1;
+                if (q.ch === null) {
+                    if (q.body === null) {
+                        q.body = n;
+                        return;
+                    }
+                    q.ch = [null, null, null, null];
+                    const old = q.body;
+                    q.body = null;
+                    placeChild(q, old, depth + 1);
+                    placeChild(q, n, depth + 1);
+                    return;
+                }
+                placeChild(q, n, depth + 1);
+            }
+            function buildQT(nodes) {
+                let x0 = Infinity,
+                    y0 = Infinity,
+                    x1 = -Infinity,
+                    y1 = -Infinity;
+                for (const n of nodes) {
+                    if (n.x < x0) x0 = n.x;
+                    if (n.y < y0) y0 = n.y;
+                    if (n.x > x1) x1 = n.x;
+                    if (n.y > y1) y1 = n.y;
+                }
+                if (!isFinite(x0)) {
+                    x0 = 0;
+                    y0 = 0;
+                    x1 = 1;
+                    y1 = 1;
+                }
+                const s = Math.max(x1 - x0, y1 - y0, 1) + 1;
+                const root = new QTNode(
+                    x0 - 0.5,
+                    y0 - 0.5,
+                    x0 - 0.5 + s,
+                    y0 - 0.5 + s,
+                );
+                for (const n of nodes) qtInsert(root, n, 0);
+                return root;
+            }
+
+            function init(DATA) {
+                const ldSub = document.getElementById("ld-sub");
+                const nodes = DATA.nodes,
+                    edges = DATA.edges;
+                const USE_FORCE = nodes.length < LAYOUT_THRESHOLD;
+                if (ldSub)
+                    ldSub.textContent =
+                        nodes.length.toLocaleString() +
+                        " nodes · " +
+                        (USE_FORCE ? "force layout" : "module layout");
+
+                const nodeById = new Map(nodes.map((n) => [n.id, n]));
+                const adj = new Map(nodes.map((n) => [n.id, new Set()]));
+                const outList = new Map(nodes.map((n) => [n.id, []]));
+                const inList = new Map(nodes.map((n) => [n.id, []]));
+                for (const e of edges) {
+                    adj.get(e.source)?.add(e.target);
+                    adj.get(e.target)?.add(e.source);
+                    outList.get(e.source)?.push(e.target);
+                    inList.get(e.target)?.push(e.source);
+                }
+                for (const n of nodes)
+                    n.r = Math.min(3.6 + Math.sqrt(n.inDegree) * 2.4, 16);
+                const cycleOf = new Map();
+                for (const cyc of DATA.stats.circular)
+                    for (const id of cyc) cycleOf.set(id, cyc);
+
+                const canvas = document.getElementById("graph");
+                const ctx = canvas.getContext("2d");
+                let W = 0,
+                    H = 0,
+                    DPR = 1;
+                let rafId = null,
+                    dirty = true; // declared before resize() so the first resize can mark dirty
+                function markDirty() {
+                    dirty = true;
+                    if (rafId === null) rafId = requestAnimationFrame(frame);
+                }
+                function resize() {
+                    DPR = window.devicePixelRatio || 1;
+                    W = window.innerWidth;
+                    H = window.innerHeight;
+                    canvas.width = W * DPR;
+                    canvas.height = H * DPR;
+                    canvas.style.width = W + "px";
+                    canvas.style.height = H + "px";
+                    markDirty();
+                }
+                window.addEventListener("resize", resize);
+                resize();
+
+                let scale = 1,
+                    tx = W / 2,
+                    ty = H / 2,
+                    alpha = USE_FORCE ? 1 : 0,
+                    tween = null;
+                let hovered = null,
+                    selected = null,
+                    searchTerm = "";
+                const hiddenLangs = new Set();
+                let draggingNode = null,
+                    panning = false,
+                    panStart = { x: 0, y: 0 },
+                    downPos = { x: 0, y: 0 };
+                let vx0 = 0,
+                    vy0 = 0,
+                    vx1 = 0,
+                    vy1 = 0,
+                    started = false;
+                let clusterRects = [],
+                    hash = null,
+                    HCELL = 60;
+                const bornAt = performance.now();
+                const maxBorn = USE_FORCE
+                    ? Math.min((nodes.length - 1) * 8, 1400) + 700
+                    : 0;
+                nodes.forEach(
+                    (n, i) => (n.born = USE_FORCE ? Math.min(i * 8, 1400) : 0),
+                );
+                const focusId = () =>
+                    hovered ? hovered.id : selected ? selected.id : null;
+                function continuous() {
+                    return (
+                        tween ||
+                        draggingNode ||
+                        panning ||
+                        (USE_FORCE &&
+                            (alpha > 0.02 ||
+                                performance.now() - bornAt < maxBorn)) ||
+                        focusId() !== null
+                    );
+                }
+
+                // ---- squarified treemap primitives ----
+                function worst(row, len) {
+                    let s = 0,
+                        mx = -Infinity,
+                        mn = Infinity;
+                    for (const r of row) {
+                        s += r.area;
+                        if (r.area > mx) mx = r.area;
+                        if (r.area < mn) mn = r.area;
+                    }
+                    const l2 = len * len,
+                        s2 = s * s;
+                    return Math.max((l2 * mx) / s2, s2 / (l2 * mn));
+                }
+                function layoutRow(row, rect) {
+                    let s = 0;
+                    for (const r of row) s += r.area;
+                    if (rect.w <= 0 || rect.h <= 0) return;
+                    if (rect.w > rect.h) {
+                        const rw = s / rect.h;
+                        let oy = rect.y;
+                        for (const r of row) {
+                            const rh = r.area / rw;
+                            r.rect = { x: rect.x, y: oy, w: rw, h: rh };
+                            oy += rh;
+                        }
+                        rect.x += rw;
+                        rect.w -= rw;
+                    } else {
+                        const rh = s / rect.w;
+                        let ox = rect.x;
+                        for (const r of row) {
+                            const rw = r.area / rh;
+                            r.rect = { x: ox, y: rect.y, w: rw, h: rh };
+                            ox += rw;
+                        }
+                        rect.y += rh;
+                        rect.h -= rh;
+                    }
+                }
+
+                // ---- directory treemap layout (big graphs): tail-merge + rectangle-filling grid ----
+                function directoryLayout(shuffle) {
+                    const groups = new Map();
+                    for (const n of nodes) {
+                        const dp =
+                            n.directory === "." ? [] : n.directory.split("/");
+                        const key = dp.length
+                            ? dp.slice(0, Math.min(2, dp.length)).join("/")
+                            : ".";
+                        n.cluster = key;
+                        if (!groups.has(key)) groups.set(key, []);
+                        groups.get(key).push(n);
+                    }
+                    const MERGE_MIN = Math.max(
+                        40,
+                        Math.round(nodes.length * 0.004),
+                    ); // clusters below this fold into "<parent>/…"
+                    const merged = new Map();
+                    for (const [key, members] of groups) {
+                        const top1 = key === "." ? "root" : key.split("/")[0];
+                        if (key !== "." && members.length >= MERGE_MIN) {
+                            merged.set(key, {
+                                key,
+                                members,
+                                count: members.length,
+                            });
+                        } else {
+                            const okey = top1 + "/…";
+                            if (!merged.has(okey))
+                                merged.set(okey, {
+                                    key: okey,
+                                    members: [],
+                                    count: 0,
+                                    other: true,
+                                });
+                            const b = merged.get(okey);
+                            for (const m of members) b.members.push(m);
+                            b.count += members.length;
+                        }
+                    }
+                    let clusters = [...merged.values()];
+                    const keyOf = new Map();
+                    for (const c of clusters)
+                        for (const n of c.members) keyOf.set(n, c.key);
+                    for (const n of nodes)
+                        n.cluster = keyOf.get(n) || n.cluster;
+                    clusters.sort((a, b) => b.count - a.count);
+                    if (shuffle) {
+                        for (let i = clusters.length - 1; i > 0; i--) {
+                            const j = Math.floor(Math.random() * (i + 1));
+                            [clusters[i], clusters[j]] = [
+                                clusters[j],
+                                clusters[i],
+                            ];
+                        }
+                    }
+                    const total =
+                        clusters.reduce((s, c) => s + c.count, 0) || 1;
+                    const items = clusters.map((c) => ({
+                        c,
+                        area: (c.count / total) * VW * VW,
+                    }));
+                    let rect = { x: 0, y: 0, w: VW, h: VW },
+                        row = [];
+                    for (let i = 0; i < items.length;) {
+                        const it = items[i];
+                        const len = Math.min(rect.w, rect.h);
+                        if (row.length === 0) {
+                            row.push(it);
+                            i++;
+                            continue;
+                        }
+                        if (worst(row.concat(it), len) <= worst(row, len)) {
+                            row.push(it);
+                            i++;
+                        } else {
+                            layoutRow(row, rect);
+                            row = [];
+                        }
+                    }
+                    if (row.length) layoutRow(row, rect);
+                    clusterRects = [];
+                    for (const it of items) {
+                        const r = it.rect || { x: 0, y: 0, w: 0, h: 0 };
+                        it.c.members.sort((a, b) => (a.id < b.id ? -1 : 1));
+                        const pad = Math.min(r.w, r.h) * 0.05 + 4;
+                        const iw = Math.max(r.w - 2 * pad, 1),
+                            ih = Math.max(r.h - 2 * pad, 1);
+                        const count = it.c.members.length;
+                        const R = Math.max(0.2, Math.min(5, iw / ih)); // clamp aspect so the grid fills the block without collapsing to one line
+                        const cols = Math.max(
+                            1,
+                            Math.round(Math.sqrt(count * R)),
+                        );
+                        const rows = Math.max(1, Math.ceil(count / cols));
+                        const cw = iw / cols,
+                            ch = ih / rows; // cells sized to fill the rectangle exactly
+                        for (let i = 0; i < count; i++) {
+                            const n = it.c.members[i];
+                            n.x = r.x + pad + (i % cols) * cw + cw / 2;
+                            n.y =
+                                r.y + pad + Math.floor(i / cols) * ch + ch / 2;
+                            n.vx = 0;
+                            n.vy = 0;
+                        }
+                        clusterRects.push({
+                            key: it.c.key,
+                            count: it.c.count,
+                            other: !!it.c.other,
+                            x: r.x,
+                            y: r.y,
+                            w: r.w,
+                            h: r.h,
+                            members: it.c.members,
+                        });
+                    }
+                    buildHash();
+                }
+                function buildHash() {
+                    hash = new Map();
+                    const cell = Math.max(40, VW / 200);
+                    HCELL = cell;
+                    for (const n of nodes) {
+                        const k =
+                            Math.floor(n.x / cell) +
+                            "," +
+                            Math.floor(n.y / cell);
+                        let a = hash.get(k);
+                        if (!a) {
+                            a = [];
+                            hash.set(k, a);
+                        }
+                        a.push(n);
+                    }
+                }
+
+                // ---- force layout (small graphs) ----
+                function applyBH(node, q, theta2) {
+                    if (q.mass === 0) return;
+                    if (q.ch === null) {
+                        const b = q.body;
+                        if (b && b !== node) {
+                            let dx = b.x - node.x,
+                                dy = b.y - node.y,
+                                d2 = dx * dx + dy * dy;
+                            if (d2 < 1) {
+                                dx += (Math.random() - 0.5) * 0.2;
+                                dy += (Math.random() - 0.5) * 0.2;
+                                d2 = dx * dx + dy * dy;
+                            }
+                            const d = Math.sqrt(d2),
+                                f = (REPULSION * alpha) / d2;
+                            node.vx -= (dx / d) * f;
+                            node.vy -= (dy / d) * f;
+                        }
+                        return;
+                    }
+                    const dx = q.cx - node.x,
+                        dy = q.cy - node.y;
+                    let d2 = dx * dx + dy * dy;
+                    if (d2 < 1) d2 = 1;
+                    const s = q.x1 - q.x0;
+                    if ((s * s) / d2 < theta2) {
+                        const d = Math.sqrt(d2),
+                            f = (REPULSION * alpha * q.mass) / d2;
+                        node.vx -= (dx / d) * f;
+                        node.vy -= (dy / d) * f;
+                        return;
+                    }
+                    for (let k = 0; k < 4; k++) {
+                        const c = q.ch[k];
+                        if (c) applyBH(node, c, theta2);
+                    }
+                }
+                function seed() {
+                    const top = (n) =>
+                        n.directory === "." ? "." : n.directory.split("/")[0];
+                    const dirs = [...new Set(nodes.map(top))];
+                    const dirAngle = new Map(
+                        dirs.map((d, i) => [
+                            d,
+                            (i / Math.max(dirs.length, 1)) * Math.PI * 2,
+                        ]),
+                    );
+                    for (const n of nodes) {
+                        const a =
+                            (dirAngle.get(top(n)) ?? 0) +
+                            (Math.random() - 0.5) * 1.4;
+                        const r = 140 + Math.random() * 220;
+                        n.x = Math.cos(a) * r;
+                        n.y = Math.sin(a) * r;
+                        n.vx = 0;
+                        n.vy = 0;
+                        n.fixed = false;
+                    }
+                    alpha = 1;
+                }
+                function simTick() {
+                    const N = nodes.length,
+                        qt = buildQT(nodes);
+                    for (let i = 0; i < N; i++) applyBH(nodes[i], qt, 0.81);
+                    for (const e of edges) {
+                        const s = nodeById.get(e.source),
+                            t = nodeById.get(e.target);
+                        const dx = t.x - s.x,
+                            dy = t.y - s.y;
+                        const d = Math.max(Math.hypot(dx, dy), 0.1);
+                        const f = (d - REST) * SPRING * alpha;
+                        const fx = (dx / d) * f,
+                            fy = (dy / d) * f;
+                        s.vx += fx;
+                        s.vy += fy;
+                        t.vx -= fx;
+                        t.vy -= fy;
+                    }
+                    for (const n of nodes) {
+                        if (n.fixed) {
+                            n.vx = 0;
+                            n.vy = 0;
+                            continue;
+                        }
+                        n.vx -= n.x * CENTER * alpha;
+                        n.vy -= n.y * CENTER * alpha;
+                        n.vx *= DAMP;
+                        n.vy *= DAMP;
+                        const sp = Math.hypot(n.vx, n.vy);
+                        if (sp > 14) {
+                            n.vx = (n.vx / sp) * 14;
+                            n.vy = (n.vy / sp) * 14;
+                        }
+                        n.x += n.vx;
+                        n.y += n.vy;
+                    }
+                    alpha *= 0.992;
+                }
+
+                // ---- view ----
+                function animateTo(s1, tx1, ty1) {
+                    tween = {
+                        t0: performance.now(),
+                        dur: 480,
+                        s0: scale,
+                        tx0: tx,
+                        ty0: ty,
+                        s1,
+                        tx1,
+                        ty1,
+                    };
+                    markDirty();
+                }
+                function zoomAt(sx, sy, ns) {
+                    ns = Math.max(0.12, Math.min(4, ns));
+                    const wx = (sx - tx) / scale,
+                        wy = (sy - ty) / scale;
+                    scale = ns;
+                    tx = sx - wx * scale;
+                    ty = sy - wy * scale;
+                    markDirty();
+                }
+                function fitView(animated) {
+                    const vis = nodes.filter(
+                        (n) => !hiddenLangs.has(n.language),
+                    );
+                    if (!vis.length) return;
+                    let x0 = Infinity,
+                        y0 = Infinity,
+                        x1 = -Infinity,
+                        y1 = -Infinity;
+                    for (const n of vis) {
+                        x0 = Math.min(x0, n.x - n.r);
+                        y0 = Math.min(y0, n.y - n.r);
+                        x1 = Math.max(x1, n.x + n.r);
+                        y1 = Math.max(y1, n.y + n.r);
+                    }
+                    const pad = 120;
+                    const s = Math.max(
+                        0.12,
+                        Math.min(
+                            1.6,
+                            Math.min(
+                                (W - pad * 2) / (x1 - x0),
+                                (H - pad * 2) / (y1 - y0),
+                            ),
+                        ),
+                    );
+                    const cx = (x0 + x1) / 2,
+                        cy = (y0 + y1) / 2;
+                    if (animated) animateTo(s, W / 2 - cx * s, H / 2 - cy * s);
+                    else {
+                        scale = s;
+                        tx = W / 2 - cx * s;
+                        ty = H / 2 - cy * s;
+                        markDirty();
+                    }
+                }
+                function centerOn(n) {
+                    animateTo(
+                        Math.max(scale, 0.9),
+                        W / 2 - 170 - n.x * scale,
+                        H / 2 - n.y * scale,
+                    );
+                }
+                function nodeAt(sx, sy) {
+                    const wx = (sx - tx) / scale,
+                        wy = (sy - ty) / scale;
+                    if (hash) {
+                        const cx = Math.floor(wx / HCELL),
+                            cy = Math.floor(wy / HCELL);
+                        let best = null,
+                            bd = Infinity;
+                        const hit = Math.max(8 / scale, 4);
+                        for (let i = -1; i <= 1; i++)
+                            for (let j = -1; j <= 1; j++) {
+                                const a = hash.get(cx + i + "," + (cy + j));
+                                if (!a) continue;
+                                for (const n of a) {
+                                    if (hiddenLangs.has(n.language)) continue;
+                                    const d = Math.hypot(n.x - wx, n.y - wy);
+                                    if (d < hit && d < bd) {
+                                        best = n;
+                                        bd = d;
+                                    }
+                                }
+                            }
+                        return best;
+                    }
+                    let best = null,
+                        bd = Infinity;
+                    for (const n of nodes) {
+                        if (hiddenLangs.has(n.language)) continue;
+                        const d = Math.hypot(n.x - wx, n.y - wy);
+                        if (d < n.r + 6 / scale && d < bd) {
+                            best = n;
+                            bd = d;
+                        }
+                    }
+                    return best;
+                }
+                function nodeAlpha(n) {
+                    if (hiddenLangs.has(n.language)) return 0;
+                    let a = 1;
+                    const f = focusId();
+                    if (f) a = n.id === f || adj.get(f)?.has(n.id) ? 1 : 0.12;
+                    if (searchTerm && !n.id.toLowerCase().includes(searchTerm))
+                        a = Math.min(a, 0.1);
+                    return a;
+                }
+
+                // ---- tooltip + panel ----
+                const tt = document.getElementById("tooltip");
+                function updateTooltip(n, mx, my) {
+                    if (!n) {
+                        tt.style.opacity = 0;
+                        return;
+                    }
+                    tt.style.opacity = 1;
+                    tt.innerHTML =
+                        '<div class="tp">' +
+                        esc(n.id) +
+                        '</div><div class="tm">→ ' +
+                        (outList.get(n.id) || []).length +
+                        "  ← " +
+                        (inList.get(n.id) || []).length +
+                        "  · <b>" +
+                        esc(n.language) +
+                        "</b></div>";
+                    tt.style.left = Math.min(mx + 16, W - 340) + "px";
+                    tt.style.top = my + 14 + "px";
+                }
+                const panel = document.getElementById("panel");
+                const panelBody = document.getElementById("panel-body");
+                function select(n) {
+                    selected = n;
+                    buildPanel(n);
+                    panel.classList.add("open");
+                    markDirty();
+                }
+                function deselect() {
+                    selected = null;
+                    panel.classList.remove("open");
+                    markDirty();
+                }
+                function buildPanel(n) {
+                    const outs = outList.get(n.id) || [],
+                        ins = inList.get(n.id) || [],
+                        cyc = cycleOf.get(n.id);
+                    const row = (id) =>
+                        '<div class="p-row" data-id="' +
+                        esc(id) +
+                        '"><span class="sq"></span>' +
+                        esc(id) +
+                        "</div>";
+                    panelBody.innerHTML =
+                        '<div class="p-tag">' +
+                        esc(n.language) +
+                        "</div>" +
+                        '<h2 class="p-name">' +
+                        esc(n.label.toLowerCase()) +
+                        "</h2>" +
+                        '<div class="p-path">' +
+                        esc(n.id) +
+                        "</div>" +
+                        '<div class="p-metrics"><div><b>' +
+                        outs.length +
+                        "</b><span>out</span></div><div><b>" +
+                        ins.length +
+                        "</b><span>in</span></div></div>" +
+                        (cyc
+                            ? '<div class="p-cycle">circular dependency<span>' +
+                              cyc.map(esc).join("  ↔  ") +
+                              "</span></div>"
+                            : "") +
+                        (outs.length
+                            ? '<h3 class="p-sec">depends on.</h3><div>' +
+                              outs.map(row).join("") +
+                              "</div>"
+                            : "") +
+                        (ins.length
+                            ? '<h3 class="p-sec">used by.</h3><div>' +
+                              ins.map(row).join("") +
+                              "</div>"
+                            : "") +
+                        (!outs.length && !ins.length
+                            ? '<div class="p-empty">no internal connections — this file stands alone.</div>'
+                            : "");
+                }
+
+                // ---- drawing ----
+                function bornScale(n) {
+                    const t = (performance.now() - bornAt - n.born) / 600;
+                    if (t >= 1) return 1;
+                    if (t <= 0) return 0.001;
+                    return easeOutBack(t);
+                }
+                function drawGrid() {
+                    ctx.lineWidth = 1 / scale;
+                    const pass = (step, style) => {
+                        ctx.strokeStyle = style;
+                        ctx.beginPath();
+                        for (
+                            let x = Math.floor(vx0 / step) * step;
+                            x <= vx1;
+                            x += step
+                        ) {
+                            ctx.moveTo(x, vy0);
+                            ctx.lineTo(x, vy1);
+                        }
+                        for (
+                            let y = Math.floor(vy0 / step) * step;
+                            y <= vy1;
+                            y += step
+                        ) {
+                            ctx.moveTo(vx0, y);
+                            ctx.lineTo(vx1, y);
+                        }
+                        ctx.stroke();
+                    };
+                    pass(40, "rgba(22,22,20,0.028)");
+                    pass(200, "rgba(22,22,20,0.05)");
+                }
+                function drawClusterBlocks() {
+                    for (const c of clusterRects) {
+                        if (
+                            c.x + c.w < vx0 ||
+                            c.x > vx1 ||
+                            c.y + c.h < vy0 ||
+                            c.y > vy1
+                        )
+                            continue;
+                        ctx.globalAlpha = 1;
+                        ctx.fillStyle = c.other
+                            ? "rgba(22,22,20,0.012)"
+                            : "rgba(22,22,20,0.020)";
+                        ctx.fillRect(c.x, c.y, c.w, c.h);
+                        ctx.strokeStyle = "rgba(22,22,20,0.09)";
+                        ctx.lineWidth = 1 / scale;
+                        ctx.strokeRect(c.x, c.y, c.w, c.h);
+                    }
+                }
+                function drawEdgesSmall(now) {
+                    const f = focusId();
+                    const restOK = edges.length <= EDGE_REST_CAP;
+                    for (const e of edges) {
+                        const s = nodeById.get(e.source),
+                            t = nodeById.get(e.target);
+                        if (
+                            hiddenLangs.has(s.language) ||
+                            hiddenLangs.has(t.language)
+                        )
+                            continue;
+                        const active = f && (e.source === f || e.target === f);
+                        let a;
+                        if (f) a = active ? 1 : 0.04;
+                        else if (searchTerm) {
+                            const sm = s.id.toLowerCase().includes(searchTerm),
+                                tm = t.id.toLowerCase().includes(searchTerm);
+                            a = sm || tm ? 0.5 : 0.05;
+                        } else a = restOK ? 1 : 0;
+                        if (a <= 0) continue;
+                        const dx = t.x - s.x,
+                            dy = t.y - s.y,
+                            d = Math.hypot(dx, dy) || 1;
+                        const off = Math.min(d * 0.14, 30);
+                        const cx = (s.x + t.x) / 2 - (dy / d) * off,
+                            cy = (s.y + t.y) / 2 + (dx / d) * off;
+                        ctx.beginPath();
+                        ctx.moveTo(s.x, s.y);
+                        ctx.quadraticCurveTo(cx, cy, t.x, t.y);
+                        if (active) {
+                            ctx.strokeStyle = ACCENT;
+                            ctx.globalAlpha = 0.9;
+                            ctx.lineWidth = 1.4;
+                            ctx.setLineDash([6, 5]);
+                            ctx.lineDashOffset = -(now * 0.022) % 11;
+                        } else {
+                            ctx.strokeStyle = EDGE;
+                            ctx.globalAlpha = a;
+                            ctx.lineWidth = 1;
+                            ctx.setLineDash([]);
+                        }
+                        ctx.stroke();
+                        ctx.setLineDash([]);
+                        const at = Math.max(
+                            0.5,
+                            Math.min(0.96, 1 - (t.r + 6) / d),
+                        );
+                        const p = qbez(
+                            { x: s.x, y: s.y },
+                            { x: cx, y: cy },
+                            { x: t.x, y: t.y },
+                            at,
+                        );
+                        const ang = Math.atan2(p.ty, p.tx),
+                            sz = active ? 6 : 4.5;
+                        ctx.beginPath();
+                        ctx.moveTo(p.x, p.y);
+                        ctx.lineTo(
+                            p.x - sz * Math.cos(ang - 0.42),
+                            p.y - sz * Math.sin(ang - 0.42),
+                        );
+                        ctx.lineTo(
+                            p.x - sz * Math.cos(ang + 0.42),
+                            p.y - sz * Math.sin(ang + 0.42),
+                        );
+                        ctx.closePath();
+                        ctx.fillStyle = active ? ACCENT : ARROW;
+                        ctx.globalAlpha = active ? 0.9 : a;
+                        ctx.fill();
+                    }
+                    ctx.globalAlpha = 1;
+                }
+                function drawEdgesBig() {
+                    const f = focusId();
+                    if (!f && !searchTerm) return;
+                    let drawn = 0;
+                    const limit = 6000;
+                    if (f) {
+                        for (const e of edges) {
+                            if (e.source !== f && e.target !== f) continue;
+                            if (
+                                hiddenLangs.has(
+                                    nodeById.get(e.source).language,
+                                ) ||
+                                hiddenLangs.has(nodeById.get(e.target).language)
+                            )
+                                continue;
+                            if (drawn++ > limit) break;
+                            const s = nodeById.get(e.source),
+                                t = nodeById.get(e.target);
+                            const dx = t.x - s.x,
+                                dy = t.y - s.y,
+                                d = Math.hypot(dx, dy) || 1;
+                            const off = Math.min(d * 0.22, 220);
+                            const cx = (s.x + t.x) / 2 - (dy / d) * off,
+                                cy = (s.y + t.y) / 2 + (dx / d) * off;
+                            const la = 0.85 * Math.max(0.22, 1 - d / 4200); // far includes fade to graceful arcs
+                            ctx.beginPath();
+                            ctx.moveTo(s.x, s.y);
+                            ctx.quadraticCurveTo(cx, cy, t.x, t.y);
+                            ctx.strokeStyle = ACCENT;
+                            ctx.globalAlpha = la;
+                            ctx.lineWidth = 1.3;
+                            ctx.setLineDash([6, 5]);
+                            ctx.stroke();
+                            ctx.setLineDash([]);
+                            const at = Math.max(
+                                0.5,
+                                Math.min(0.96, 1 - (t.r + 6) / d),
+                            );
+                            const p = qbez(
+                                { x: s.x, y: s.y },
+                                { x: cx, y: cy },
+                                { x: t.x, y: t.y },
+                                at,
+                            );
+                            const ang = Math.atan2(p.ty, p.tx),
+                                sz = 6;
+                            ctx.beginPath();
+                            ctx.moveTo(p.x, p.y);
+                            ctx.lineTo(
+                                p.x - sz * Math.cos(ang - 0.42),
+                                p.y - sz * Math.sin(ang - 0.42),
+                            );
+                            ctx.lineTo(
+                                p.x - sz * Math.cos(ang + 0.42),
+                                p.y - sz * Math.sin(ang + 0.42),
+                            );
+                            ctx.closePath();
+                            ctx.fillStyle = ACCENT;
+                            ctx.globalAlpha = la;
+                            ctx.fill();
+                        }
+                    } else {
+                        for (const e of edges) {
+                            if (drawn++ > limit) break;
+                            const s = nodeById.get(e.source),
+                                t = nodeById.get(e.target);
+                            if (
+                                hiddenLangs.has(s.language) ||
+                                hiddenLangs.has(t.language)
+                            )
+                                continue;
+                            if (
+                                !s.id.toLowerCase().includes(searchTerm) &&
+                                !t.id.toLowerCase().includes(searchTerm)
+                            )
+                                continue;
+                            ctx.beginPath();
+                            ctx.moveTo(s.x, s.y);
+                            ctx.lineTo(t.x, t.y);
+                            ctx.strokeStyle = EDGE;
+                            ctx.globalAlpha = 0.4;
+                            ctx.lineWidth = 1;
+                            ctx.stroke();
+                        }
+                    }
+                    ctx.globalAlpha = 1;
+                }
+                function drawNodesSmall() {
+                    const f = focusId();
+                    for (const n of nodes) {
+                        const a = nodeAlpha(n);
+                        if (a <= 0) continue;
+                        const r = Math.max(n.r * bornScale(n), 0.1);
+                        const active = n === hovered || n === selected;
+                        ctx.globalAlpha = a;
+                        ctx.beginPath();
+                        ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+                        ctx.fillStyle = active ? ACCENT : INK;
+                        ctx.fill();
+                        if (n === selected) {
+                            ctx.beginPath();
+                            ctx.arc(n.x, n.y, r + 4, 0, Math.PI * 2);
+                            ctx.strokeStyle = INK;
+                            ctx.lineWidth = 1;
+                            ctx.stroke();
+                        }
+                    }
+                    ctx.globalAlpha = 1;
+                }
+                function drawNodesBig(now) {
+                    const f = focusId();
+                    const focusing = !!f || !!searchTerm;
+                    const showDots = !(
+                        (scale < 0.1 && !focusing) ||
+                        (panning && scale < 1.0 && !focusing)
+                    );
+                    for (const c of clusterRects) {
+                        if (
+                            c.x + c.w < vx0 ||
+                            c.x > vx1 ||
+                            c.y + c.h < vy0 ||
+                            c.y > vy1
+                        )
+                            continue; // cluster-level cull
+                        if (!showDots) continue;
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.rect(c.x, c.y, c.w, c.h);
+                        ctx.clip(); // keep dots inside their block
+                        if (!focusing) {
+                            ctx.fillStyle = INK;
+                            ctx.globalAlpha = 0.8;
+                            for (const n of c.members) {
+                                if (n === hovered || n === selected) continue;
+                                if (hiddenLangs.has(n.language)) continue;
+                                const psz = Math.max(
+                                    1.4,
+                                    Math.min(
+                                        1.6 + Math.sqrt(n.inDegree) * 0.5,
+                                        6,
+                                    ),
+                                );
+                                const ws = psz / scale;
+                                ctx.fillRect(
+                                    n.x - ws / 2,
+                                    n.y - ws / 2,
+                                    ws,
+                                    ws,
+                                );
+                            }
+                        } else {
+                            for (const n of c.members) {
+                                const a = nodeAlpha(n);
+                                if (a < 0.5) continue;
+                                if (n === hovered || n === selected) continue;
+                                const psz = Math.max(
+                                    1.6,
+                                    Math.min(
+                                        2 + Math.sqrt(n.inDegree) * 0.6,
+                                        7,
+                                    ),
+                                );
+                                const ws = psz / scale;
+                                ctx.globalAlpha = 1;
+                                ctx.fillStyle = INK;
+                                ctx.fillRect(
+                                    n.x - ws / 2,
+                                    n.y - ws / 2,
+                                    ws,
+                                    ws,
+                                );
+                            }
+                        }
+                        ctx.restore();
+                    }
+                    const act = hovered || selected;
+                    if (act && nodeAlpha(act) > 0) {
+                        const psz = 9;
+                        const ws = psz / scale;
+                        ctx.globalAlpha = 1;
+                        ctx.fillStyle = ACCENT;
+                        ctx.fillRect(act.x - ws / 2, act.y - ws / 2, ws, ws);
+                        const pulse = 0.35 + 0.35 * Math.sin(now * 0.006); // breathing ring = perceptible hover feedback
+                        ctx.strokeStyle = ACCENT;
+                        ctx.globalAlpha = pulse;
+                        ctx.lineWidth = 1 / scale;
+                        ctx.strokeRect(
+                            act.x - ws / 2 - 3 / scale,
+                            act.y - ws / 2 - 3 / scale,
+                            ws + 6 / scale,
+                            ws + 6 / scale,
+                        );
+                        if (selected) {
+                            ctx.globalAlpha = 1;
+                            ctx.strokeStyle = INK;
+                            ctx.lineWidth = 1 / scale;
+                            ctx.strokeRect(
+                                act.x - ws / 2 - 2 / scale,
+                                act.y - ws / 2 - 2 / scale,
+                                ws + 4 / scale,
+                                ws + 4 / scale,
+                            );
+                        }
+                    }
+                    ctx.globalAlpha = 1;
+                }
+                function drawClusterLabels() {
+                    ctx.textAlign = "left";
+                    ctx.textBaseline = "middle";
+                    for (const c of clusterRects) {
+                        const sx = c.x * scale + tx,
+                            sy = c.y * scale + ty,
+                            sw = c.w * scale,
+                            sh = c.h * scale;
+                        if (
+                            sx + sw < 0 ||
+                            sx > W ||
+                            sy + sh < 0 ||
+                            sy > H ||
+                            sw < 70 ||
+                            sh < 18
+                        )
+                            continue;
+                        const fs = Math.min(13, Math.max(9, sh * 0.16));
+                        ctx.font =
+                            (c.other ? "300 " : "400 ") + fs + "px " + SANS;
+                        ctx.globalAlpha = c.other ? 0.34 : 0.5;
+                        ctx.fillStyle = INK;
+                        const txt = sw > 150 ? c.key + "  · " + c.count : c.key;
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.rect(
+                            Math.max(0, sx + 4),
+                            Math.max(0, sy + 3),
+                            Math.min(W - Math.max(0, sx + 4), sw - 8),
+                            Math.min(H - Math.max(0, sy + 3), sh - 6),
+                        );
+                        ctx.clip();
+                        ctx.fillText(txt, sx + 6, sy + fs * 0.9 + 3);
+                        ctx.restore();
+                    }
+                    ctx.globalAlpha = 1;
+                }
+                function drawFileLabels() {
+                    const f = focusId();
+                    const showAll = USE_FORCE ? scale > 0.55 : scale > 1.3;
+                    ctx.textAlign = "center";
+                    ctx.textBaseline = "alphabetic";
+                    for (const n of nodes) {
+                        const a = nodeAlpha(n);
+                        if (a <= 0) continue;
+                        const sx = n.x * scale + tx,
+                            sy = n.y * scale + ty;
+                        if (
+                            sx < -120 ||
+                            sx > W + 120 ||
+                            sy < -40 ||
+                            sy > H + 40
+                        )
+                            continue;
+                        const active = n === hovered || n === selected;
+                        const emphasized =
+                            active ||
+                            (f && adj.get(f)?.has(n.id)) ||
+                            (searchTerm &&
+                                n.id.toLowerCase().includes(searchTerm));
+                        if (!emphasized && (!showAll || a < 0.4)) continue;
+                        const rScreen = USE_FORCE
+                            ? n.r * scale
+                            : Math.max(
+                                  1.6,
+                                  Math.min(2 + Math.sqrt(n.inDegree) * 0.6, 7),
+                              );
+                        const ly = sy + rScreen + 12;
+                        const lab = n.label.toLowerCase();
+                        ctx.font =
+                            (emphasized ? "500 " : "300 ") + "11px " + SANS;
+                        ctx.lineJoin = "round";
+                        ctx.globalAlpha = 1;
+                        ctx.strokeStyle = HALO;
+                        ctx.lineWidth = 3.4;
+                        ctx.strokeText(lab, sx, ly);
+                        ctx.fillStyle = emphasized ? INK : LABEL_DIM;
+                        ctx.fillText(lab, sx, ly);
+                    }
+                    ctx.globalAlpha = 1;
+                }
+                function drawCallout() {
+                    if (!selected) return;
+                    const n = selected;
+                    const sx = n.x * scale + tx,
+                        sy = n.y * scale + ty;
+                    const dir = sx > W * 0.62 ? -1 : 1;
+                    const rScreen = USE_FORCE
+                        ? n.r * scale
+                        : Math.max(
+                              1.6,
+                              Math.min(2 + Math.sqrt(n.inDegree) * 0.6, 7),
+                          );
+                    const x1 = sx + dir * rScreen,
+                        x2 = sx + dir * (rScreen + 18);
+                    ctx.strokeStyle = INK;
+                    ctx.lineWidth = 1;
+                    ctx.globalAlpha = 1;
+                    ctx.beginPath();
+                    ctx.moveTo(x1, sy);
+                    ctx.lineTo(x2, sy);
+                    ctx.stroke();
+                    ctx.beginPath();
+                    ctx.arc(x1, sy, 1.8, 0, Math.PI * 2);
+                    ctx.fillStyle = ACCENT;
+                    ctx.fill();
+                    ctx.font = "300 9px " + MONO;
+                    ctx.textAlign = dir > 0 ? "left" : "right";
+                    ctx.textBaseline = "middle";
+                    ctx.fillStyle = "rgba(22,22,20,0.6)";
+                    ctx.fillText(n.id, x2 + dir * 5, sy);
+                }
+                function draw(now) {
+                    vx0 = -tx / scale;
+                    vy0 = -ty / scale;
+                    vx1 = (W - tx) / scale;
+                    vy1 = (H - ty) / scale;
+                    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+                    ctx.clearRect(0, 0, W, H);
+                    ctx.setTransform(
+                        DPR * scale,
+                        0,
+                        0,
+                        DPR * scale,
+                        DPR * tx,
+                        DPR * ty,
+                    );
+                    drawGrid();
+                    if (!USE_FORCE) drawClusterBlocks();
+                    if (USE_FORCE) drawEdgesSmall(now);
+                    else drawEdgesBig();
+                    if (USE_FORCE) drawNodesSmall();
+                    else drawNodesBig(now);
+                    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+                    if (!USE_FORCE) drawClusterLabels();
+                    drawFileLabels();
+                    drawCallout();
+                    if (!started) {
+                        started = true;
+                        const ld = document.getElementById("loading");
+                        if (ld) ld.style.display = "none";
+                    }
+                }
+                function frame(now) {
+                    rafId = null;
+                    if (tween) {
+                        const p = Math.min(1, (now - tween.t0) / tween.dur);
+                        const e =
+                            p < 0.5
+                                ? 4 * p * p * p
+                                : 1 - Math.pow(-2 * p + 2, 3) / 2;
+                        scale = tween.s0 + (tween.s1 - tween.s0) * e;
+                        tx = tween.tx0 + (tween.tx1 - tween.tx0) * e;
+                        ty = tween.ty0 + (tween.ty1 - tween.ty0) * e;
+                        if (p >= 1) tween = null;
+                    }
+                    if (USE_FORCE && alpha > 0.02) {
+                        const ticks = alpha > 0.4 ? 3 : 1;
+                        for (let i = 0; i < ticks; i++) simTick();
+                    }
+                    draw(now);
+                    dirty = false;
+                    if (continuous() || dirty)
+                        rafId = requestAnimationFrame(frame);
+                }
+
+                // ---- events ----
+                canvas.addEventListener("mousemove", (e) => {
+                    if (draggingNode) {
+                        draggingNode.x = (e.clientX - tx) / scale;
+                        draggingNode.y = (e.clientY - ty) / scale;
+                        draggingNode.vx = 0;
+                        draggingNode.vy = 0;
+                        if (USE_FORCE) alpha = Math.max(alpha, 0.3);
+                        markDirty();
+                        return;
+                    }
+                    if (panning) {
+                        tx += e.clientX - panStart.x;
+                        ty += e.clientY - panStart.y;
+                        panStart = { x: e.clientX, y: e.clientY };
+                        markDirty();
+                        return;
+                    }
+                    const h = nodeAt(e.clientX, e.clientY);
+                    if (h !== hovered) {
+                        hovered = h;
+                        markDirty();
+                    }
+                    canvas.classList.toggle("pointer", !!hovered);
+                    updateTooltip(hovered, e.clientX, e.clientY);
+                });
+                canvas.addEventListener("mouseleave", () => {
+                    if (hovered) {
+                        hovered = null;
+                        markDirty();
+                    }
+                    updateTooltip(null);
+                });
+                canvas.addEventListener("mousedown", (e) => {
+                    tween = null;
+                    downPos = { x: e.clientX, y: e.clientY };
+                    const n = nodeAt(e.clientX, e.clientY);
+                    if (n) {
+                        draggingNode = n;
+                        n.fixed = true;
+                    } else {
+                        panning = true;
+                        panStart = { x: e.clientX, y: e.clientY };
+                        canvas.classList.add("dragging");
+                    }
+                });
+                window.addEventListener("mouseup", (e) => {
+                    if (
+                        Math.hypot(
+                            e.clientX - downPos.x,
+                            e.clientY - downPos.y,
+                        ) < 4
+                    ) {
+                        const n = nodeAt(e.clientX, e.clientY);
+                        if (n) select(n);
+                        else deselect();
+                    }
+                    if (draggingNode) {
+                        draggingNode.fixed = false;
+                        draggingNode = null;
+                    }
+                    if (panning) {
+                        panning = false;
+                        canvas.classList.remove("dragging");
+                        markDirty();
+                    }
+                });
+                canvas.addEventListener(
+                    "wheel",
+                    (e) => {
+                        e.preventDefault();
+                        tween = null;
+                        zoomAt(
+                            e.clientX,
+                            e.clientY,
+                            scale * Math.exp(-e.deltaY * 0.0012),
+                        );
+                    },
+                    { passive: false },
+                );
+                document
+                    .getElementById("panel-close")
+                    .addEventListener("click", deselect);
+                panelBody.addEventListener("click", (e) => {
+                    const r = e.target.closest(".p-row");
+                    if (!r) return;
+                    const n = nodeById.get(r.dataset.id);
+                    if (n) {
+                        select(n);
+                        centerOn(n);
+                    }
+                });
+                const searchEl = document.getElementById("search");
+                searchEl.addEventListener("input", () => {
+                    searchTerm = searchEl.value.trim().toLowerCase();
+                    markDirty();
+                });
+                searchEl.addEventListener("keydown", (e) => {
+                    if (e.key === "Enter" && searchTerm) {
+                        const m = nodes.find(
+                            (n) =>
+                                !hiddenLangs.has(n.language) &&
+                                n.id.toLowerCase().includes(searchTerm),
+                        );
+                        if (m) {
+                            select(m);
+                            centerOn(m);
+                        }
+                    }
+                    if (e.key === "Escape") {
+                        searchEl.value = "";
+                        searchTerm = "";
+                        searchEl.blur();
+                        markDirty();
+                    }
+                });
+                window.addEventListener("keydown", (e) => {
+                    if (e.key === "/" && document.activeElement !== searchEl) {
+                        e.preventDefault();
+                        searchEl.focus();
+                    }
+                });
+                const chipsEl = document.getElementById("chips");
+                for (const [lang, count] of Object.entries(
+                    DATA.stats.languages,
+                ).sort((a, b) => b[1] - a[1])) {
+                    const c = document.createElement("div");
+                    c.className = "chip";
+                    c.innerHTML =
+                        '<span class="sq"></span><span class="nm">' +
+                        esc(lang) +
+                        "</span> <b>" +
+                        count +
+                        "</b>";
+                    c.addEventListener("click", () => {
+                        if (hiddenLangs.has(lang)) hiddenLangs.delete(lang);
+                        else hiddenLangs.add(lang);
+                        c.classList.toggle("off", hiddenLangs.has(lang));
+                        markDirty();
+                    });
+                    chipsEl.appendChild(c);
+                }
+                document
+                    .getElementById("btn-zin")
+                    .addEventListener("click", () =>
+                        zoomAt(W / 2, H / 2, scale * 1.3),
+                    );
+                document
+                    .getElementById("btn-zout")
+                    .addEventListener("click", () =>
+                        zoomAt(W / 2, H / 2, scale / 1.3),
+                    );
+                document
+                    .getElementById("btn-fit")
+                    .addEventListener("click", () => fitView(true));
+                document
+                    .getElementById("btn-shuffle")
+                    .addEventListener("click", () => {
+                        if (USE_FORCE) {
+                            seed();
+                            for (let i = 0; i < 50; i++) simTick();
+                        } else {
+                            directoryLayout(true);
+                        }
+                        fitView(true);
+                    });
+
+                // ---- spec block ----
+                document.getElementById("project-line").textContent = DATA.root;
+                const tbp = document.getElementById("tb-project");
+                tbp.textContent = DATA.project;
+                tbp.title = DATA.root;
+                document.getElementById("tb-date").textContent = new Date(
+                    DATA.generatedAt,
+                ).toLocaleString();
+                function countUp(id, target) {
+                    const el = document.getElementById(id),
+                        t0 = performance.now();
+                    (function step(now) {
+                        const p = Math.min(1, (now - t0) / 900);
+                        el.textContent = Math.round(
+                            target * (1 - Math.pow(1 - p, 3)),
+                        );
+                        if (p < 1) requestAnimationFrame(step);
+                    })(t0);
+                }
+                countUp("tb-files", DATA.stats.totalFiles);
+                countUp("tb-links", DATA.stats.internalImports);
+                countUp("tb-ext", DATA.stats.externalImports);
+                const ncyc = DATA.stats.circular.length;
+                if (ncyc) {
+                    const el = document.getElementById("tb-cycle");
+                    el.style.display = "";
+                    el.textContent = ncyc + (ncyc > 1 ? " cycles" : " cycle");
+                }
+
+                // ---- boot ----
+                if (USE_FORCE) {
+                    seed();
+                    for (let i = 0; i < 60; i++) simTick();
+                } else {
+                    directoryLayout(false);
+                }
+                fitView(false);
+                markDirty();
+            }
+
+            requestAnimationFrame(function () {
+                init(getRawData() || SKELETON);
+            });
+        </script>
+    </body>
+</html>

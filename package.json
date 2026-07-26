@@ -1,0 +1,31 @@
+{
+  "name": "blueprint-cli",
+  "version": "0.1.0",
+  "description": "Generate interactive dependency blueprints for any codebase. Fully local, multi-language, zero config.",
+  "type": "module",
+  "bin": {
+    "blueprint": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "start": "node dist/index.js"
+  },
+  "keywords": [
+    "dependency",
+    "graph",
+    "visualization",
+    "cli",
+    "code-analysis"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "commander": "^12.1.0",
+    "ignore": "^7.0.6"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "tsup": "^8.1.0",
+    "typescript": "^5.5.0"
+  }
+}
