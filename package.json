@@ -1,6 +1,6 @@
 {
   "name": "@captain09/blueprint",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "description": "Generate interactive dependency blueprints for any codebase. Fully local, multi-language, zero config — one self-contained HTML, nothing leaves your machine.",
   "type": "module",
   "bin": {
@@ -44,11 +44,12 @@
     "access": "public"
   },
   "dependencies": {
-    "commander": "^12.1.0"
+    "commander": "^12.1.0",
+    "ignore": "^7.0.6"
   },
   "devDependencies": {
-    "typescript": "^5.5.0",
+    "@types/node": "^20.14.0",
     "tsup": "^8.1.0",
-    "@types/node": "^20.14.0"
+    "typescript": "^5.5.0"
   }
 }
