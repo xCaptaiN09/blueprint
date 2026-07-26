@@ -102,7 +102,7 @@ a gitignore-aware scanner walks the tree and groups files by extension; a small 
 
 |                  |                                                    |
 | ---------------- | -------------------------------------------------- |
-| version          | 0.1.2                                              |
+| version          | 0.1.3                                              |
 | install          | `npm i -g @captain09/blueprint`                    |
 | runtime          | node ≥ 18                                          |
 | languages parsed | js · ts · py · c · c++ · go · rust · java · kotlin |

@@ -1,16 +1,23 @@
 import fs from "node:fs";
+import path from "node:path";
 import { exec } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { scanProject } from "./core/scanner.js";
 import { buildGraph } from "./core/graph.js";
 import { renderBlueprint } from "./core/renderer.js";
 import { runLive } from "./core/server.js";
 
+const here = path.dirname(fileURLToPath(import.meta.url));
+const pkg = JSON.parse(
+  fs.readFileSync(path.join(here, "..", "package.json"), "utf-8"),
+) as { version: string };
+
 const program = new Command();
 program
   .name("blueprint")
   .description("Generate interactive dependency blueprints for any codebase.")
-  .version("0.1.0");
+  .version(pkg.version);
 
 program
   .command("generate", { isDefault: true })
