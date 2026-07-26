@@ -1,31 +1,54 @@
 {
-  "name": "blueprint-cli",
+  "name": "@captain09/blueprint",
   "version": "0.1.0",
-  "description": "Generate interactive dependency blueprints for any codebase. Fully local, multi-language, zero config.",
+  "description": "Generate interactive dependency blueprints for any codebase. Fully local, multi-language, zero config — one self-contained HTML, nothing leaves your machine.",
   "type": "module",
   "bin": {
     "blueprint": "./dist/index.js"
   },
+  "files": [
+    "dist",
+    "templates"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "tsup",
     "dev": "tsup --watch",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "prepublishOnly": "npm run build"
   },
   "keywords": [
     "dependency",
     "graph",
     "visualization",
+    "code-analysis",
+    "static-analysis",
+    "treemap",
     "cli",
-    "code-analysis"
+    "developer-tools",
+    "typescript"
   ],
+  "author": "Muhammed Dilshad A (xCaptaiN09)",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xCaptaiN09/blueprint.git"
+  },
+  "homepage": "https://github.com/xCaptaiN09/blueprint#readme",
+  "bugs": {
+    "url": "https://github.com/xCaptaiN09/blueprint/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "dependencies": {
-    "commander": "^12.1.0",
-    "ignore": "^7.0.6"
+    "commander": "^12.1.0"
   },
   "devDependencies": {
-    "@types/node": "^20.14.0",
+    "typescript": "^5.5.0",
     "tsup": "^8.1.0",
-    "typescript": "^5.5.0"
+    "@types/node": "^20.14.0"
   }
 }

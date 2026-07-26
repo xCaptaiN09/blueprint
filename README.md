@@ -1,11 +1,38 @@
 # blueprint.
 
+<!-- OPTIONAL MOTION SLOT: when you record the `watch` auto-reload clip, drop it in
+     as assets/watch.gif and uncomment the line below. Everything else stays as-is.
+![blueprint watch mode regenerating and reloading the sheet the instant a file is saved](assets/watch.gif)
+-->
+
 > **RENDERED ON YOUR MACHINE** · no telemetry · no accounts · no cdns · the `.html` you generate opens offline, forever — that's the contract, not a feature.
 
 ![blueprint mapping kaeru, a 150-file C project, into a single sheet: the kconfig core knotted around two hubs, dozens of board device files fanning off a third, three languages in the corner chips](assets/sc3.png)
 _kaeru — 150 files · 50 internal links · c / python / cpp. one command in, one sheet out: pan it, zoom it, pull it apart._
 
 point it at any codebase and blueprint reads every import, traces which file leans on which, and draws the whole thing as one interactive drafting sheet. small projects settle into a quiet force layout; huge ones fold into a module treemap so the structure stays legible instead of collapsing into a hairball. the output is a single self-contained `.html` — no server, no build step, no phone-home.
+
+## install.
+
+one line from the registry — the command you type afterward is just `blueprint`, the scope only ever lives in this install line:
+
+```bash
+npm i -g @captain09/blueprint
+```
+
+```bash
+cd path/to/your/project
+blueprint                 # writes ./blueprint.html
+blueprint --open          # writes it and opens your browser
+blueprint watch           # serves it live at localhost:4321, reloads on save
+```
+
+from source, if you'd rather build it yourself:
+
+```bash
+git clone https://github.com/xCaptaiN09/blueprint.git
+cd blueprint && npm install && npm run build && npm link
+```
 
 ## at rest.
 
@@ -17,27 +44,17 @@ _hermes — 48 files · python + javascript. shared glue (`_common.py`, `_hermes
 ![blueprint with lkc.h selected: the node and its connections turn orange, the spec panel lists its two includes and thirteen includers](assets/sc2.png)
 _click `lkc.h` and the sheet answers — two headers it includes, thirteen files that include it, every one listed in the spec panel. monochrome until you touch it; then exactly one accent, exactly where you're looking._
 
-## install.
+## the sheet, key by key.
 
-from source — works today, no publish step required:
-
-```bash
-git clone https://github.com/xCaptaiN09/blueprint.git
-cd blueprint
-npm install
-npm run build
-npm link            # puts the `blueprint` command on your path
-```
-
-then, from anywhere:
-
-```bash
-cd path/to/your/project
-blueprint                 # writes ./blueprint.html
-blueprint --open          # writes it and opens your browser
-```
-
-once it lands on npm the whole thing collapses to `npm i -g blueprint-cli`.
+| do this          | and the sheet does this                                                              |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| **hover** a node | its connections light up orange; animated dashes show which way the dependency flows |
+| **click** a node | the spec panel opens — language, path, in/out degree, dependents, cycle flag         |
+| press **`/`**    | jump to search; **enter** frames the first match, **esc** clears it                  |
+| click a **chip** | filter the whole graph by language; **fit** reframes to the survivors                |
+| click **layout** | reseed the physics for a fresh arrangement                                           |
+| **scroll**       | semantic zoom on big repos — blocks, then dot grids, then filenames                  |
+| **drag**         | pan; the render loop goes silent the instant you stop, so the fans stay quiet        |
 
 ## three ways to run it.
 
@@ -46,15 +63,6 @@ once it lands on npm the whole thing collapses to `npm i -g blueprint-cli`.
 **watch** generates, then serves the sheet at `http://localhost:4321` and keeps it live: save a file in your editor and the open tab reloads itself a beat later, so you can park it beside your work and watch the graph track your code. `-p <port>` and `--no-open` are there when you need them.
 
 **serve** is an alias for `watch`, for the days "serve" reads better in your head.
-
-## what the sheet does.
-
-- **hover** a node and its connections light up in orange while everything else drops to a whisper — animated directional dashes show which way the dependency actually flows.
-- **click** a node for the spec panel: language, full path, in/out degree, what it depends on, what depends on it, and a flag if it sits inside a circular dependency.
-- **search** with `/` to spotlight files by name; enter frames the first match.
-- **filter** by language with the chips top-right; `fit` reframes to the survivors, `layout` reseeds the physics.
-- **zoom** is semantic on big repos — zoomed out you read the labelled module blocks, mid-zoom the dot grids resolve, zoomed in the filenames fade in.
-- **idle is silent.** the render loop stops the instant nothing moves, so a large graph doesn't spin your fans for no reason.
 
 ## supported languages.
 
@@ -94,7 +102,8 @@ a gitignore-aware scanner walks the tree and groups files by extension; a small 
 
 |                  |                                                    |
 | ---------------- | -------------------------------------------------- |
-| version          | 0.1.0                                              |
+| version          | 0.1.1                                              |
+| install          | `npm i -g @captain09/blueprint`                    |
 | runtime          | node ≥ 18                                          |
 | languages parsed | js · ts · py · c · c++ · go · rust · java · kotlin |
 | output           | one self-contained `.html`                         |
